@@ -1,6 +1,8 @@
 """FastMCP server: tool registration, HTTP transport, probes."""
 
+import logging
 import os
+import re
 import sys
 from functools import wraps
 
@@ -21,6 +23,34 @@ from spotify_mcp.strava import (
     set_strava_description,
 )
 from spotify_mcp.tempo import TempoCache
+
+
+# Query parameters whose values must never reach the logs. httpx logs every
+# request URL at INFO, and Strava's push_subscriptions lookup puts the client
+# secret in the query string. uvicorn's access log would show the webhook's
+# hub.verify_token the same way. Alloy ships pod logs to Loki.
+_SECRET_PARAMS = re.compile(
+    r'((?:client_secret|hub\.verify_token|refresh_token|access_token|code)=)[^&\s"]+'
+)
+
+
+class _RedactSecrets(logging.Filter):
+    """Replace secret query-parameter values in a log record with REDACTED."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        message = record.getMessage()
+        redacted = _SECRET_PARAMS.sub(r'\1REDACTED', message)
+        if redacted != message:
+            record.msg, record.args = redacted, None
+        return True
+
+
+def install_log_redaction() -> None:
+    """Attach the redacting filter to the loggers that print request URLs."""
+    for name in ('httpx', 'uvicorn.access'):
+        logger = logging.getLogger(name)
+        if not any(isinstance(f, _RedactSecrets) for f in logger.filters):
+            logger.addFilter(_RedactSecrets())
 
 
 def _bound(fn, services):
@@ -128,6 +158,7 @@ def build_server(
 
 
 def main() -> None:
+    install_log_redaction()
     settings = load_settings()
     host = os.getenv('SPOTIFY_MCP_HOST', '127.0.0.1')
     port = int(os.getenv('SPOTIFY_MCP_PORT', '8000'))

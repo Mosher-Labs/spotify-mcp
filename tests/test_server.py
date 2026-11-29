@@ -1,3 +1,5 @@
+import logging
+
 import httpx
 import pytest
 
@@ -38,3 +40,28 @@ def test_refuses_to_serve_beyond_loopback_without_token(monkeypatch, tmp_path):
     monkeypatch.delenv('SPOTIFY_MCP_HTTP_TOKEN', raising=False)
     with pytest.raises(SystemExit, match='SPOTIFY_MCP_HTTP_TOKEN'):
         server.main()
+
+
+def test_http_logs_redact_secret_query_params(caplog):
+    server.install_log_redaction()
+    server.install_log_redaction()  # idempotent: one filter, not two
+    assert len([f for f in logging.getLogger('httpx').filters
+                if isinstance(f, server._RedactSecrets)]) == 1
+    url = httpx.URL('https://www.strava.com/api/v3/push_subscriptions',
+                    params={'client_id': '44556', 'client_secret': 'abc123'})
+    with caplog.at_level('INFO', logger='httpx'):
+        logging.getLogger('httpx').info(
+            'HTTP Request: %s %s "%s %d %s"', 'GET', url, 'HTTP/1.1', 200, 'OK')
+    assert 'abc123' not in caplog.text
+    assert 'client_id=44556&client_secret=REDACTED' in caplog.text
+
+
+def test_access_log_redacts_verify_token(caplog):
+    server.install_log_redaction()
+    with caplog.at_level('INFO', logger='uvicorn.access'):
+        logging.getLogger('uvicorn.access').info(
+            '%s - "%s %s HTTP/%s" %d', '1.2.3.4:0', 'GET',
+            '/strava/webhook?hub.mode=subscribe&hub.challenge=x&hub.verify_token=tok', '1.1', 200)
+    assert 'tok"' not in caplog.text
+    assert 'hub.verify_token=REDACTED' in caplog.text
+    assert 'hub.challenge=x' in caplog.text
