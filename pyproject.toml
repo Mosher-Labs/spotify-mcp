@@ -12,7 +12,7 @@ license = { text = "GPL-3.0-only" }
 dependencies = [
     # Same cap as garmin-mcp: mcp 2.x renamed mcp.server.fastmcp.
     "mcp==1.30.0",
-    "httpx==0.28.1",
+    "httpx==0.29.0",
 ]
 
 [project.scripts]
