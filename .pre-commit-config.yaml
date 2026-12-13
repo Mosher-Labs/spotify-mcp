@@ -37,7 +37,7 @@ repos:
     hooks:
       - id: checkov_container
   - repo: https://github.com/mosher-labs/pre-commit-autoupdate
-    rev: c01925322014088ce3056bcd307153dc6b049d3c  # frozen: v1.2.14
+    rev: 9431f2697ff667269c3194fdcc6ccda163523a22  # frozen: v1.2.15
     hooks:
       - id: autoupdate
   - repo: https://github.com/compilerla/conventional-pre-commit
